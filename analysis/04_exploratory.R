@@ -65,8 +65,10 @@ for (lab in c("MeaningPaid", "MeaningGeneric")) {
 # Mean or share of a trait among flagged versus other subjects; Wilcoxon or Fisher p-value.
 traits <- list(Belief = list(col = "belief_thumb_quality", binary = FALSE, fmt = "%.2f"),
                CueEffect = list(col = "cue_effect", binary = FALSE, fmt = "%.3f"),
-               Recognition = list(col = "cue_recognition", binary = TRUE))
-contrasts <- list(c("MeaningGeneric", "CueEffect"), c("UseUsed", "Belief"), c("UseUsed", "Recognition"))
+               Recognition = list(col = "cue_recognition", binary = TRUE),
+               RecognitionCorrect = list(col = "recognition_correct", binary = TRUE))
+contrasts <- list(c("MeaningGeneric", "CueEffect"), c("UseUsed", "Belief"), c("UseUsed", "Recognition"),
+                  c("MeaningPlatform", "RecognitionCorrect"))
 for (pair in contrasts) {
   lab <- pair[1]; tr <- pair[2]; tc <- traits[[tr]]; nm <- paste0("Open", lab, tr)
   v <- coded[[flags[[lab]]]]; y <- coded[[tc$col]]
