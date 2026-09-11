@@ -110,7 +110,7 @@ for (lab in c("MeaningReviews", "MeaningGeneric", "MeaningPlatform", "UseUsed", 
   } else {
     write_tex_value(paste0("Mean", nm, "Yes"), mean(y[ok & v]), fmt = tc$fmt, file = VALUES)
     write_tex_value(paste0("Mean", nm, "No"), mean(y[ok & !v]), fmt = tc$fmt, file = VALUES)
-    p <- tryCatch(suppressWarnings(wilcox.test(y[ok & v], y[ok & !v])$p.value), error = function(e) NA_real_)
+    p <- tryCatch(suppressWarnings(wilcox.test(y[ok & v], y[ok & !v], exact = FALSE)$p.value  # normal approximation: R >= 4.6 defaults to exact inference under ties), error = function(e) NA_real_)
   }
   write_tex_value(paste0("Pval", nm), if (is.na(p)) "=n/a" else format_pvalue(p), file = VALUES)
   write_tex_value(paste0("Stars", nm), stars_from_pvalue(p), file = VALUES)
