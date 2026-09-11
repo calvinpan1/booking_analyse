@@ -54,20 +54,14 @@ p <- base_theme(ggplot(choice_fig, aes(x = cue_visible_label, y = prob, fill = c
 save_fig(p, "cue_choice_probability.png", 9, 3.2)
 write_n_by_facet(choice_fig, "NObsChoiceProb")
 
-# --- Clicks and time on the detail page, per choice set x eligibility group -------------
+# --- Clicks on a detail page, per choice set x eligibility group -----------------------
 attention <- df %>%
   filter(!(listing_clicked & is.na(time_on_listing_page_seconds))) %>%
-  mutate(time_on_page = ifelse(listing_clicked, time_on_listing_page_seconds, 0)) %>%
   group_by(participant_code, city, weekend_number_global, cued_weekend, would_be_cued) %>%
-  summarise(listing_clicked = any(listing_clicked), time_on_page = sum(time_on_page), .groups = "drop")
+  summarise(listing_clicked = any(listing_clicked), .groups = "drop")
 click_fig <- pooled_and_by_city(attention, function(d) {
   d %>% group_by(would_be_cued, cued_weekend) %>% summarise(n = n(), n_clicked = sum(listing_clicked), .groups = "drop") %>%
     mutate(prob = n_clicked / n) %>% bind_cols(wilson_ci(.$n_clicked, .$n))
-})
-time_fig <- pooled_and_by_city(attention, function(d) {
-  d %>% group_by(would_be_cued, cued_weekend) %>%
-    summarise(n = n(), mean_time = mean(time_on_page), se = sd(time_on_page) / sqrt(n()), .groups = "drop") %>%
-    mutate(lower = pmax(0, mean_time - 1.96 * se), upper = mean_time + 1.96 * se)
 })
 eligibility_bars <- function(fig_df, y, ylab, y_labels = waiver()) {
   fig_df <- fig_df %>% mutate(cue_eligible_label = factor(ifelse(would_be_cued, "Cue-eligible", "Not cue-eligible"),
@@ -80,9 +74,7 @@ eligibility_bars <- function(fig_df, y, ylab, y_labels = waiver()) {
 }
 save_fig(eligibility_bars(click_fig, "prob", "P(at least one detail page clicked)", scales::percent_format(accuracy = 1)),
          "cue_click_probability.png", 9, 3.2)
-save_fig(eligibility_bars(time_fig, "mean_time", "Mean time on detail pages per set (s)"), "cue_time_on_page.png", 9, 3.2)
 write_n_by_facet(click_fig, "NObsClickProbFig")
-write_n_by_facet(time_fig, "NObsTimeOnPageFig")
 
 # --- H3: cluster of the second no-cue choice given the first, and cued-choice match, by city ----
 clusters <- sort(unique(df$cluster))

@@ -99,7 +99,6 @@ pairs <- df %>%
 m <- feglm(preference_consistency ~ clutter_high | city, data = pairs, family = "logit")
 write_tex_value("RegCoefHThreeOne", coef(m)[["clutter_highTRUE"]], file = VALUES)
 write_tex_value("RegPvalHThreeOne", format_pvalue(p_two_sided(m, "clutter_highTRUE")), file = VALUES)
-write_tex_value("RegNHThreeOne", nobs(m), fmt = "%d", file = VALUES)
 
 # --- H3.2: cued choices among consistent pairs, against the preregistered thresholds ----
 p_cons <- mean(pairs$preference_consistency, na.rm = TRUE)
@@ -114,39 +113,18 @@ write_tex_value("ThresholdUpperHThreeTwo", upper, file = VALUES)
 write_tex_value("ThresholdLowerHThreeTwo", lower, file = VALUES)
 write_tex_value("PvalBinomUpperHThreeTwo", format_pvalue(binom.test(n_cued_ok, nrow(eligible), p = upper)$p.value), file = VALUES)
 write_tex_value("PvalBinomLowerHThreeTwo", format_pvalue(binom.test(n_cued_ok, nrow(eligible), p = lower)$p.value), file = VALUES)
-write_tex_value("ConclusionHThreeTwo", if (freq > upper) "Positive welfare effect" else if (freq < lower) "Negative welfare effect" else "Ambiguous", file = VALUES)
 
-# --- Preference consistency above chance: 1/3, then an empirical benchmark from random clusters ----
+# --- Preference consistency above chance (1/3) ----------------------------------------
 tt <- t.test(pairs$preference_consistency, mu = 1 / 3, alternative = "greater")
 write_tex_value("ConsistencyRate", format_pct(p_cons), file = VALUES)
 write_tex_value("NPairsConsistency", sum(!is.na(pairs$preference_consistency)), fmt = "%d", file = VALUES)
-write_tex_value("TestStatConsistency", unname(tt$statistic), file = VALUES)
 write_tex_value("PvalConsistency", format_pvalue(tt$p.value), file = VALUES)
-write_tex_value("StarsConsistency", stars_from_pvalue(tt$p.value), file = VALUES)
 
-set.seed(20260905)
-N_DRAWS <- 2000
-pool <- df %>% distinct(city, property_slug, cluster) %>% filter(!is.na(cluster))
-nocue <- df %>% filter(listing_chosen, !cued_weekend) %>% distinct(participant_code, city, weekend_number_global, property_slug)
-rate_with <- function(pool) {
-  nocue %>%
-    inner_join(pool, by = c("city", "property_slug")) %>%
-    group_by(participant_code, city) %>%
-    summarise(n = n(), same = n_distinct(cluster) == 1, .groups = "drop") %>%
-    filter(n == 2) %>% pull(same) %>% mean()
-}
-draws <- vapply(seq_len(N_DRAWS), function(i) rate_with(pool %>% group_by(city) %>% mutate(cluster = sample(cluster)) %>% ungroup()), numeric(1))
-write_tex_value("RandomClusterConsistencyMean", 100 * mean(draws), fmt = "%.1f", file = VALUES)
-write_tex_value("RandomClusterConsistencySD", 100 * sd(draws), fmt = "%.1f", file = VALUES)
-write_tex_value("RandomClusterConsistencyQNinetyFive", 100 * quantile(draws, 0.95), fmt = "%.1f", file = VALUES)
-write_tex_value("PvalRandomClusterConsistency", format_pvalue(mean(draws >= rate_with(pool))), file = VALUES)
-write_tex_value("NRandomClusterDraws", N_DRAWS, fmt = "%d", file = VALUES)
 
-# --- Manipulation check: perceived visual complexity by clutter, and by age / decision-time subgroup ----
+# --- Manipulation check: perceived visual complexity by clutter; by age group and for the fastest quartile ----
 tt <- t.test(visual_complexity ~ clutter_high, data = subjects)
 write_tex_value("MeanVisualComplexityHighClutter", mean(subjects$visual_complexity[subjects$clutter_high], na.rm = TRUE), fmt = "%.2f", file = VALUES)
 write_tex_value("MeanVisualComplexityLowClutter", mean(subjects$visual_complexity[!subjects$clutter_high], na.rm = TRUE), fmt = "%.2f", file = VALUES)
-write_tex_value("TestStatManip", unname(tt$statistic), file = VALUES)
 write_tex_value("PvalManip", format_pvalue(tt$p.value), file = VALUES)
 
 median_dtime <- df %>%
@@ -157,13 +135,11 @@ het <- subjects %>% left_join(median_dtime, by = "participant_code")
 age_cut <- median(het$age, na.rm = TRUE)
 groups <- bind_rows(
   het %>% filter(!is.na(age)) %>% mutate(key = ifelse(age <= age_cut, "AgeYoung", "AgeOld")),
-  het %>% filter(!is.na(median_dtime)) %>% mutate(key = paste0("DtimeQ", c("One", "Two", "Three", "Four")[ntile(median_dtime, 4)])))
+  het %>% filter(!is.na(median_dtime)) %>% filter(ntile(median_dtime, 4) == 1) %>% mutate(key = "DtimeQOne"))
 for (k in unique(groups$key)) {
   g <- groups %>% filter(key == k)
   write_tex_value(paste0("ManipHet", k, "High"), mean(g$visual_complexity[g$clutter_high], na.rm = TRUE), fmt = "%.2f", file = VALUES)
   write_tex_value(paste0("ManipHet", k, "Low"), mean(g$visual_complexity[!g$clutter_high], na.rm = TRUE), fmt = "%.2f", file = VALUES)
-  write_tex_value(paste0("ManipHet", k, "N"), nrow(g), fmt = "%d", file = VALUES)
-  write_pvalue_pair(paste0("ManipHet", k, "Pval"), tryCatch(t.test(visual_complexity ~ clutter_high, data = g)$p.value, error = function(e) NA_real_), file = VALUES)
 }
 write_tex_value("ManipHetAgeCut", age_cut, fmt = "%d", file = VALUES)
 
@@ -172,9 +148,5 @@ any_decoy <- subjects$noticed_decoy_checkmark | subjects$noticed_decoy_badge
 correct <- subjects$cue_recognition & !any_decoy
 write_tex_value("NSubjectsNoticedThumb", sum(subjects$cue_recognition, na.rm = TRUE), fmt = "%d", file = VALUES)
 write_tex_value("NSubjectsNoticedAnyDecoy", sum(any_decoy, na.rm = TRUE), fmt = "%d", file = VALUES)
-write_tex_value("NSubjectsNoticedBothDecoys", sum(subjects$noticed_decoy_checkmark & subjects$noticed_decoy_badge, na.rm = TRUE), fmt = "%d", file = VALUES)
 write_tex_value("NSubjectsNoticedThumbNoDecoy", sum(correct, na.rm = TRUE), fmt = "%d", file = VALUES)
 write_tex_value("PctRecognitionCorrect", format_pct(mean(correct, na.rm = TRUE)), file = VALUES)
-write_tex_value("PctDecoyAnyHighClutter", format_pct(mean(any_decoy[subjects$clutter_high], na.rm = TRUE)), file = VALUES)
-write_tex_value("PctDecoyAnyLowClutter", format_pct(mean(any_decoy[!subjects$clutter_high], na.rm = TRUE)), file = VALUES)
-write_pvalue_pair("PvalDecoyAnyClutter", fisher.test(table(subjects$clutter_high, any_decoy))$p.value, file = VALUES)

@@ -1,6 +1,6 @@
 # Booking in the dark -- replication package
 
-Reproduces every number and figure of the paper from the raw exports of the
+Reproduces every number and figure of the paper, and nothing else, from the raw exports of the
 experiment: the browser extension's per-cell JSON files, the oTree "all apps
 wide" and PageTimes exports, and the choice-set file.
 
@@ -58,11 +58,11 @@ the real exports.
 | `build/01_convert_tracking.py` | participant folders | `inputs/merged/`, `inputs/extension_converted.csv` |
 | `build/02_join_choice_sets.py` | converted events, choice sets | `inputs/extension_joined_raw.csv`, `inputs/extension_joined.csv` |
 | `build/03_build_analysis_dataset.py` | joined events, oTree, PageTimes | `inputs/analysis_dataset.csv` (subject x city x weekend x listing) |
-| `build/04_tracking_measures.R` | event files | `inputs/subject_tracking.csv`, `inputs/tooltip_cells.csv` |
+| `build/04_tracking_measures.R` | converted events | `inputs/subject_tracking.csv` (tooltip opened), `inputs/tooltip_cells.csv` |
 | `analysis/01_sample.R` | analysis dataset | `inputs/analysis_sample.csv` (preregistered exclusions), descriptives |
 | `analysis/02_hypotheses.R` | analysis sample | H1, H2, H3, manipulation check, preference-measure validity |
-| `analysis/03_figures.R` | analysis sample | the three figures and their sample sizes |
-| `analysis/04_exploratory.R` | analysis sample, tracking measures | belief, decision time, interface use, coded open answers |
+| `analysis/03_figures.R` | analysis sample | the three figures and the sample sizes quoted in their notes |
+| `analysis/04_exploratory.R` | analysis sample, tooltip exposure | belief, decision time by block, tooltip, coded open answers |
 
 Each analysis script writes `outputs/values/values_<script>.tex`; `main.R`
 concatenates them into `outputs/values_BookingAnalysis.tex` after every run.
