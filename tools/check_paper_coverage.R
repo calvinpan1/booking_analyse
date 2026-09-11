@@ -1,5 +1,5 @@
 # Every \Command the paper uses that looks like a value must be defined in the package's values file.
-# Usage: Rscript tools/check_paper_coverage.R PAPER_DIR VALUES.tex
+# Usage: Rscript tools/check_paper_coverage.R PAPER_DIR VALUES.tex [REFERENCE_VALUES.tex]
 args <- commandArgs(trailingOnly = TRUE)
 paper_dir <- args[1]; values_file <- args[2]
 main <- file.path(paper_dir, "papers", "pilot_experiment_chi2027_article.tex")

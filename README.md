@@ -1,4 +1,4 @@
-# Booking in the dark -- replication package
+# Replication package: Auditing E-Commerce Interfaces With Browser-Based Field Experiments
 
 Reproduces every number and figure of the paper, and nothing else, from the raw exports of the
 experiment: the browser extension's per-cell JSON files, the oTree "all apps
@@ -35,7 +35,7 @@ Rscript main.R analysis/02_hypotheses.R   # one script, paths already set (eithe
 `PageTimes*.csv` (the most recent of each is used), and
 `choice_sets_with_substitutes.json`. Paths can be overridden with the
 environment variables `BOOKING_RAW`, `BOOKING_INPUTS`, `BOOKING_OUTPUTS`,
-`BOOKING_PAPER` (an Overleaf clone to copy outputs into; unset = no copy) and
+`BOOKING_PAPER` (the paper's source folder, to copy values and figures into; unset = no copy) and
 `BOOKING_PYTHON` (interpreter, default `python3`, `python` on Windows).
 All paths are handled in `main.R` with R's `file.path`, so the package runs
 unchanged on Windows, macOS and Linux.
@@ -73,8 +73,8 @@ Scripts contain no paths and no `source()`: the invariant
 
 ```
 python3 tools/make_synthetic_raw.py /tmp/fake/raw raw/choice_sets_with_substitutes.json 60
-Rscript tools/compare_values.R outputs/values_BookingAnalysis.tex <overleaf>/values/values_BookingAnalysis.tex
-Rscript tools/check_paper_coverage.R <overleaf> outputs/values_BookingAnalysis.tex <overleaf>/values/values_BookingAnalysis.tex
+Rscript tools/compare_values.R outputs/values_BookingAnalysis.tex <paper source>/values/values_BookingAnalysis.tex
+Rscript tools/check_paper_coverage.R <paper source> outputs/values_BookingAnalysis.tex <paper source>/values/values_BookingAnalysis.tex
 ```
 
 The first fabricates a raw tree in the export formats (random values, no

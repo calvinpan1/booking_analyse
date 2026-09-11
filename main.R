@@ -1,5 +1,5 @@
 # =============================================================================
-# Booking in the dark -- replication package
+# Replication package: Auditing E-Commerce Interfaces With Browser-Based Field Experiments
 # =============================================================================
 #   Rscript main.R            everything: build the analysis dataset, then analyse
 #   Rscript main.R build      stage 1 only (raw/ -> inputs/)
@@ -15,7 +15,7 @@
 RAW_DIR    <- Sys.getenv("BOOKING_RAW",     unset = "raw")
 INPUTS_DIR <- Sys.getenv("BOOKING_INPUTS",  unset = "inputs")   # intermediate, participant-level files
 OUTPUT_DIR <- Sys.getenv("BOOKING_OUTPUTS", unset = "outputs")  # values and figures for the paper
-PAPER_DIR  <- Sys.getenv("BOOKING_PAPER",   unset = "")         # Overleaf clone; "" = do not copy
+PAPER_DIR  <- Sys.getenv("BOOKING_PAPER",   unset = "")         # paper source folder; "" = do not copy
 PYTHON     <- Sys.getenv("BOOKING_PYTHON",  unset = if (.Platform$OS.type == "windows") "python" else "python3")
 
 # --- Locate this file; everything below is machine-independent --------------
