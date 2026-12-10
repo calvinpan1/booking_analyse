@@ -115,7 +115,8 @@ PIPELINE <- list(
     "analysis/01_sample.R"      = character(0),
     "analysis/02_hypotheses.R"  = character(0),
     "analysis/03_figures.R"     = character(0),
-    "analysis/04_exploratory.R" = character(0)))
+    "analysis/04_exploratory.R" = character(0),
+    "analysis/05_structural.R"  = character(0)))
 run_stage <- function(stage) for (s in names(PIPELINE[[stage]])) run(s, PIPELINE[[stage]][[s]])
 build   <- function() run_stage("build")
 analyse <- function() run_stage("analyse")
