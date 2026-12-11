@@ -7,6 +7,8 @@
 # visible = the badge is shown that weekend (cued_weekend); cue = eligible x visible.
 #   A1  conditional logit: city x cluster fixed effects + eligible + cue
 #   A2  = A1 with random cluster tastes alpha_{subject,city,k} ~ N(mu_{city,k}, sigma^2)
+#   A3  = A1 with a subject-specific cue effect beta_i ~ N(beta, sigma_cue^2), one draw per subject
+#   A4  = A2 with the same subject-specific cue effect (random cluster tastes and random cue)
 #   B1  conditional logit on listing characteristics: price (weekend-specific), apartment, stars, review score,
 #       log review count, location score, distance to centre, free cancellation (+ missing-value flags),
 #       eligible, cue
@@ -226,6 +228,19 @@ a2 <- fit_logit(XA, list(cluster = unit_draws(paste(d$subject, d$city, d$cluster
                 paste(d$subject, d$city), d$subject, a1$est, "A2")
 write_model("ATwo", a2, n_sets, n_subj, nrow(d))
 
+# A3 / A4: the cue effect varies across subjects, beta_i = beta + sigma_cue * z_i, z_i ~ N(0,1), constant for a subject.
+# Identified by how a subject's choices respond to the badge across that subject's weekends.
+cue_draws <- d$cue * unit_draws(d$subject)
+a3 <- fit_logit(XA, list(cue = cue_draws), d$y, d$set, d$subject, d$subject, a1$est, "A3")
+write_model("AThree", a3, n_sets, n_subj, nrow(d))
+say("   A3: share of subjects with a positive cue effect, Phi(beta/sigma) = ", sprintf("%.2f", pnorm(a3$est[["cue"]] / a3$est[["sd_cue"]])),
+    "; LR statistic against A1 ", sprintf("%.2f", 2 * (a3$ll - a1$ll)), " (sigma on the boundary: compare with 0.5 * chi2(1), 5% critical value 2.71)")
+a4 <- fit_logit(XA, list(cluster = unit_draws(paste(d$subject, d$city, d$cluster)), cue = cue_draws), d$y, d$set,
+                d$subject, d$subject, a1$est, "A4")
+write_model("AFour", a4, n_sets, n_subj, nrow(d))
+say("   A4: share of subjects with a positive cue effect ", sprintf("%.2f", pnorm(a4$est[["cue"]] / a4$est[["sd_cue"]])),
+    "; LR statistic against A2 (approximate, A2 uses a different simulation unit) ", sprintf("%.2f", 2 * (a4$ll - a2$ll)))
+
 # --- B1 / B2: listing characteristics, random price only ----------------------------
 XB <- drop_constant(cbind(price = d$price, apartment = d$apartment, stars = d$stars, review_score = d$review_score,
                           lreviews = d$lreviews, location_score = d$location_score, distance = d$distance,
@@ -248,7 +263,12 @@ price_varies <- any(tapply(dC$price, dC$prod, sd) > 1e-9, na.rm = TRUE)
 say("C: ", n_distinct(d$prod) - n_distinct(dC$prod), " never-chosen listings dropped (", nrow(d) - nrow(dC), " rows); ",
     n_distinct(dC$prod), " product effects; ", always, " listings chosen every time they are shown (ridge penalty); eligible constant within listing: ",
     all(tapply(dC$eligible, dC$prod, function(x) length(unique(x)) == 1)), "; price varies within listing: ", price_varies)
-ps <- d %>% group_by(prod) %>% summarise(sub = any(is_sub %in% TRUE), chosen = sum(y), .groups = "drop")
+ps <- d %>% group_by(prod) %>% summarise(sub = any(is_sub %in% TRUE), chosen = sum(y), shown = n(), .groups = "drop")
+say("Substitutes: ", sum(ps$sub), " listings, shown ", sum(ps$shown[ps$sub]), " times in all, chosen ", sum(ps$chosen[ps$sub]),
+    " times; shown exactly once: ", sum(ps$sub & ps$shown == 1), " (chosen: ", sum(ps$sub & ps$shown == 1 & ps$chosen == 1), ")")
+say("All listings by times shown (1, 2-5, 6-20, >20): ", paste(table(cut(ps$shown, c(0, 1, 5, 20, Inf))), collapse = " / "),
+    "; shown once and chosen (their choice set is rationalised by the product effect): ", sum(ps$shown == 1 & ps$chosen == 1),
+    "; shown at most 5 times: ", sum(ps$shown <= 5), " listings, ", sum(ps$shown[ps$shown <= 5]), " rows")
 say("Listings in the sample: ", sum(!ps$sub), " from the original choice sets, ", sum(ps$sub), " substitutes (ever shown as a substitute); never chosen: ",
     sum(!ps$sub & ps$chosen == 0), " original, ", sum(ps$sub & ps$chosen == 0), " substitutes")
 prods <- sort(unique(dC$prod))
@@ -315,5 +335,5 @@ write_tex_value("StructDOneEligGapPp", g2[1], fmt = "%.1f", file = VALUES); writ
 say("=== Cue effect (eligible x visible) across specifications")
 tabc <- do.call(rbind, lapply(names(SUMMARY), function(m) data.frame(model = m, round(as.data.frame(SUMMARY[[m]]), 3))))
 say(paste(capture.output(print(tabc, row.names = FALSE)), collapse = "\n"))
-say("Convergence codes: A1 ", a1$conv, ", A2 ", a2$conv, ", B1 ", b1$conv, ", B2 ", b2$conv, ", C1 ", c1$conv, ", C2 ", c2$conv, ", D1 ", dd1$conv, ", D2 ", dd2$conv, " (0 = converged)")
+say("Convergence codes: A1 ", a1$conv, ", A2 ", a2$conv, ", B1 ", b1$conv, ", B2 ", b2$conv, ", C1 ", c1$conv, ", A3 ", a3$conv, ", A4 ", a4$conv, ", C2 ", c2$conv, ", D1 ", dd1$conv, ", D2 ", dd2$conv, " (0 = converged)")
 write_tex_value("StructNDraws", N_DRAWS, fmt = "%d", file = VALUES)
