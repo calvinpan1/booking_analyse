@@ -13,6 +13,9 @@
 #   B2  = B1 with a normal random coefficient on price only, drawn per subject
 #   C1  conditional logit with product (listing) fixed effects + price + cue (eligible is absorbed by the FE)
 #   C2  = C1 with a normal random coefficient on price only, drawn per subject
+#   D1  conditional logit with the cue only (no eligible term, no other control)
+#   D2  conditional logit with eligible + cue (the structural counterpart of the paper's reduced-form H1 logit)
+# D1 and D2 are compared with the reduced form (share of choices going to an eligible listing, visible vs hidden).
 # All standard errors are robust, clustered by subject (sandwich from the analytic scores).
 suppressPackageStartupMessages(library(dplyr))
 suppressPackageStartupMessages(library(readr))
@@ -43,6 +46,7 @@ attr_wk <- attr %>% select(city, property_slug, checkin, price_wk = price_total,
 attr_prop <- attr %>% distinct(city, property_slug, stars, review_score, review_count, location_score, distance_to_centre_km)
 
 raw <- read_csv(ANALYSIS_SAMPLE, show_col_types = FALSE)
+if (!"is_substitute_listing" %in% names(raw)) raw$is_substitute_listing <- NA
 if (!"checkin" %in% names(raw)) stop("analysis_sample.csv has no 'checkin' column")
 d <- raw %>% mutate(checkin = as.character(as.Date(checkin))) %>%
   left_join(props, by = c("city", "property_slug")) %>%
@@ -54,6 +58,7 @@ d <- raw %>% mutate(checkin = as.character(as.Date(checkin))) %>%
             cue = eligible * visible,
             price_json, price_wk, free_cancel,
             apartment = as.integer(type == "Appartement"),
+            is_sub = as.logical(is_substitute_listing),
             stars, review_score = ifelse(!is.na(review_count) & review_count == 0, NA, review_score),
             lreviews = log1p(review_count), location_score, distance = distance_to_centre_km) %>%
   group_by(set) %>% filter(sum(y) == 1) %>% ungroup() %>%
@@ -144,7 +149,7 @@ fit_logit <- function(X, Z, y, set, unit, subject, start, label, lambda = 0.01, 
   dimnames(Vrob) <- list(c(colnames(X), names(Z)), c(colnames(X), names(Z)))
   if ("cue" %in% nm) say("  [", label, "] SE of cue: robust (clustered by subject) ", sprintf("%.3f", se[["cue"]]),
                          " vs model-based ", sprintf("%.3f", se_model[["cue"]]))
-  list(est = est, se = se, ll = -fit$value - 0.5 * lambda * sum(fit$par[seq_len(nb)][pen]^2), Vb = Vrob[seq_len(nb), seq_len(nb)],
+  list(est = est, se = se, ll = -fit$value - 0.5 * lambda * sum(fit$par[seq_len(nb)][pen]^2), Vb = Vrob[seq_len(nb), seq_len(nb), drop = FALSE],
        conv = fit$convergence)
 }
 # Normal draws: one row per unit, N_DRAWS columns, expanded to listings.
@@ -243,6 +248,9 @@ price_varies <- any(tapply(dC$price, dC$prod, sd) > 1e-9, na.rm = TRUE)
 say("C: ", n_distinct(d$prod) - n_distinct(dC$prod), " never-chosen listings dropped (", nrow(d) - nrow(dC), " rows); ",
     n_distinct(dC$prod), " product effects; ", always, " listings chosen every time they are shown (ridge penalty); eligible constant within listing: ",
     all(tapply(dC$eligible, dC$prod, function(x) length(unique(x)) == 1)), "; price varies within listing: ", price_varies)
+ps <- d %>% group_by(prod) %>% summarise(sub = any(is_sub %in% TRUE), chosen = sum(y), .groups = "drop")
+say("Listings in the sample: ", sum(!ps$sub), " from the original choice sets, ", sum(ps$sub), " substitutes (ever shown as a substitute); never chosen: ",
+    sum(!ps$sub & ps$chosen == 0), " original, ", sum(ps$sub & ps$chosen == 0), " substitutes")
 prods <- sort(unique(dC$prod))
 Xfe <- sapply(prods[-1], function(l) as.integer(dC$prod == l)); colnames(Xfe) <- paste0("fe_", seq_along(prods[-1]))
 XC <- cbind(Xfe, if (price_varies) cbind(price = dC$price), cue = dC$cue)
@@ -252,9 +260,60 @@ write_model("COne", c1, nC_sets, nC_subj, nrow(dC))
 c2 <- fit_logit(XC, list(price = dC$price * unit_draws(dC$subject)), dC$y, dC$set, dC$subject, dC$subject, c1$est, "C2")
 write_model("CTwo", c2, nC_sets, nC_subj, nrow(dC))
 
+# --- D1 / D2: cue only, and the reduced form it maps to ---------------------------------
+# With groups of n_e eligible and n - n_e non-eligible listings per set and a utility that only depends on
+# eligible/cue, listings within a group are exchangeable. The probability that the chosen listing is eligible is then
+#   P(x) = m e^x / (1 + m e^x),  m = n_e / (n - n_e),  x = delta * eligible + beta * visible   (delta = 0 in D1),
+# a binary logit whose likelihood equals the conditional logit's up to a constant: beta-hat is the coefficient on
+# `visible` of the set-level logit "chose an eligible listing ~ visible", and the implied probability gap is
+#   Delta = P(delta + beta) - P(delta)      (D1: P(beta) - P(0); with m = 1, P(0) = 1/2).
+sets <- d %>% group_by(set, subject, city) %>%
+  summarise(chose_elig = sum(y * eligible), n_elig = sum(eligible), n = n(), visible = first(visible), .groups = "drop")
+comp <- table(paste0(sets$n_elig, " eligible of ", sets$n))
+say("Set composition (eligible listings of listings shown): ", paste(names(comp), comp, sep = " -> ", collapse = "; "))
+modal <- names(comp)[which.max(comp)]; m_ratio <- {ne <- as.integer(sub(" .*", "", modal)); nn <- as.integer(sub(".* of ", "", modal)); ne / (nn - ne)}
+Pf <- function(x) m_ratio * exp(x) / (1 + m_ratio * exp(x))
+XD1 <- cbind(cue = d$cue)
+dd1 <- fit_logit(XD1, list(), d$y, d$set, d$subject, d$subject, 0, "D1")
+write_model("DOne", dd1, n_sets, n_subj, nrow(d))
+XD2 <- cbind(eligible = d$eligible, cue = d$cue)
+dd2 <- fit_logit(XD2, list(), d$y, d$set, d$subject, d$subject, c(0, 0), "D2")
+write_model("DOneElig", dd2, n_sets, n_subj, nrow(d))
+# Implied probability gaps (percentage points), delta-method SEs from the robust covariance.
+gap <- function(f, with_delta) {
+  b <- f$est[["cue"]]; dl <- if (with_delta) f$est[["eligible"]] else 0
+  P1 <- Pf(dl + b); P0 <- Pf(dl)
+  g <- c(if (with_delta) P1 * (1 - P1) - P0 * (1 - P0), P1 * (1 - P1))
+  nm <- c(if (with_delta) "eligible", "cue")
+  c(100 * (P1 - P0), 100 * sqrt(drop(t(g) %*% f$Vb[nm, nm, drop = FALSE] %*% g)))
+}
+g1 <- gap(dd1, FALSE); g2 <- gap(dd2, TRUE)
+say("Implied probability gap, eligible listing chosen when cue visible minus hidden (pp): D1 ", sprintf("%.2f (SE %.2f)", g1[1], g1[2]),
+    "; D2 ", sprintf("%.2f (SE %.2f)", g2[1], g2[2]))
+# Reduced form on the same sets: linear gap, logit slope, and the paper's H1 logit with subject and city fixed effects.
+if (requireNamespace("fixest", quietly = TRUE)) {
+  rf_lin <- fixest::feols(chose_elig ~ visible, data = sets, cluster = ~subject)
+  rf_log <- fixest::feglm(chose_elig ~ visible, data = sets, family = "logit", cluster = ~subject)
+  rf_fe  <- tryCatch(fixest::feglm(chose_elig ~ visible | subject + city, data = sets, family = "logit", cluster = ~subject), error = function(e) NULL)
+  cf <- function(m, v = "visible") c(coef(m)[[v]], sqrt(diag(vcov(m)))[[v]])
+  r1 <- cf(rf_lin); r2 <- cf(rf_log); r3 <- if (!is.null(rf_fe)) cf(rf_fe) else c(NA, NA)
+  say("=== Reduced form vs structural cue-only models (", nrow(sets), " choice sets; share eligible chosen: visible ",
+      sprintf("%.3f", mean(sets$chose_elig[sets$visible == 1])), ", hidden ", sprintf("%.3f", mean(sets$chose_elig[sets$visible == 0])), ")")
+  say(sprintf("  linear gap (pp)                         %7.2f  (SE %.2f, clustered by subject)", 100 * r1[1], 100 * r1[2]))
+  say(sprintf("  set-level logit slope on visible        %7.3f  (SE %.3f)   <- equals D2 cue by construction", r2[1], r2[2]))
+  say(sprintf("  D2 conditional logit cue                %7.3f  (SE %.3f)", dd2$est[["cue"]], dd2$se[["cue"]]))
+  say(sprintf("  D1 conditional logit cue (delta = 0)    %7.3f  (SE %.3f)", dd1$est[["cue"]], dd1$se[["cue"]]))
+  say(sprintf("  H1 logit, subject + city FE             %7.3f  (SE %.3f)", r3[1], r3[2]))
+  say(sprintf("  implied gap from D1 / D2 (pp)           %7.2f / %.2f  (SE %.2f / %.2f)", g1[1], g2[1], g1[2], g2[2]))
+  write_tex_value("StructRfGapPp", 100 * r1[1], fmt = "%.1f", file = VALUES); write_tex_value("StructRfGapPpSe", 100 * r1[2], fmt = "%.1f", file = VALUES)
+  write_tex_value("StructRfLogitSlope", r2[1], fmt = "%.3f", file = VALUES); write_tex_value("StructRfLogitSlopeSe", r2[2], fmt = "%.3f", file = VALUES)
+}
+write_tex_value("StructDOneGapPp", g1[1], fmt = "%.1f", file = VALUES); write_tex_value("StructDOneGapPpSe", g1[2], fmt = "%.1f", file = VALUES)
+write_tex_value("StructDOneEligGapPp", g2[1], fmt = "%.1f", file = VALUES); write_tex_value("StructDOneEligGapPpSe", g2[2], fmt = "%.1f", file = VALUES)
+
 # --- Summary of the cue effect -------------------------------------------------------
 say("=== Cue effect (eligible x visible) across specifications")
 tabc <- do.call(rbind, lapply(names(SUMMARY), function(m) data.frame(model = m, round(as.data.frame(SUMMARY[[m]]), 3))))
 say(paste(capture.output(print(tabc, row.names = FALSE)), collapse = "\n"))
-say("Convergence codes: A1 ", a1$conv, ", A2 ", a2$conv, ", B1 ", b1$conv, ", B2 ", b2$conv, ", C1 ", c1$conv, ", C2 ", c2$conv, " (0 = converged)")
+say("Convergence codes: A1 ", a1$conv, ", A2 ", a2$conv, ", B1 ", b1$conv, ", B2 ", b2$conv, ", C1 ", c1$conv, ", C2 ", c2$conv, ", D1 ", dd1$conv, ", D2 ", dd2$conv, " (0 = converged)")
 write_tex_value("StructNDraws", N_DRAWS, fmt = "%d", file = VALUES)
